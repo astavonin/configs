@@ -154,8 +154,12 @@ if [[ ! "$TERMINAL_EMULATOR" == "JetBrains"* ]]; then
         # finds only when the server holds exactly one, so splitting first
         # would pin window 0 to this empty layout. Splits are the first-run
         # fallback.
-        tmux attach-session 2> /dev/null \
-            || { sleep 0.3; tmux attach-session 2> /dev/null; } \
+        #
+        # has-session guards the attach: attach-session starts a server even with
+        # nothing to attach to, and each start launches another restore.
+        _tmux_attach() { tmux has-session 2> /dev/null && tmux attach-session 2> /dev/null; }
+        _tmux_attach \
+            || { sleep 0.3; _tmux_attach; } \
             || { { [ -e ~/.local/share/tmux/resurrect/last ] \
                     || [ -e ~/.tmux/resurrect/last ]; } \
                 && tmux new-session -d \
@@ -233,6 +237,9 @@ export NVM_DIR="$HOME/.nvm"
 
 # opencode
 export PATH=$HOME/.opencode/bin:$PATH
+
+# kimi-code (not installed on every machine)
+[[ -d "$HOME/.kimi-code/bin" ]] && export PATH="$HOME/.kimi-code/bin:$PATH"
 
 # Claude Code — cumulative subagent cap per session (default 200).
 # Counts agents spawned over a session's life, not concurrent ones, and never
