@@ -5,7 +5,10 @@ Include ~/.ssh/config.work
 
 Host sysdev
     HostName sysdev.me
-    IdentityFile ~/.ssh/id_rsa_sysdev
+    User sysdevme
+    IdentityAgent ~/.1password/agent.sock
+    IdentitiesOnly yes
+    IdentityFile ~/.ssh/id_rsa_sysdev.pub
 
 Host github.com
     HostName github.com
@@ -14,7 +17,7 @@ Host github.com
     IdentitiesOnly yes
 
 Host ubuntu
-    HostName 192.168.10.126
+    HostName alex-ubuntu.local
     User astavonin
     IdentityFile ~/.ssh/id_rsa_ubuntu
     IdentitiesOnly yes
@@ -22,7 +25,7 @@ Host ubuntu
 # SOCKS5 proxy into the VPN-attached ubuntu box (use from the Mac):
 #   ssh -fN ubuntu-proxy   ->   SOCKS5 on 127.0.0.1:1080, DNS resolved remotely
 Host ubuntu-proxy
-    HostName 192.168.10.126
+    HostName alex-ubuntu.local
     User astavonin
     IdentityFile ~/.ssh/id_rsa_ubuntu
     IdentitiesOnly yes
@@ -31,28 +34,26 @@ Host ubuntu-proxy
     ServerAliveInterval 30
     ServerAliveCountMax 3
 
+# ubuntu, rpi5, mac and opi6 use mDNS names, not pinned IPs -- DHCP moves them and a stale
+# pin fails confusingly. Needs avahi/Bonjour on both ends and multicast across
+# the link; fall back to ssh user@<ip> if a name stops resolving.
 Host rpi5
-    HostName 192.168.10.113
+    HostName raspberrypi.local
     User astavonin
     IdentityFile ~/.ssh/id_ed25519_pi
     IdentitiesOnly yes
 
 Host mac
-    HostName 192.168.10.123
+    HostName Alexanders-MacBook-Pro.local
     User astavonin
     IdentityFile ~/.ssh/id_ed25519_mac
     IdentitiesOnly yes
 
 Host opi6
-    HostName 192.168.10.130
-    User astavonin
-    IdentityFile ~/.ssh/id_ed25519_opi6
-    IdentitiesOnly yes
-
-# Same board via mDNS -- works even if the address changes, but needs avahi
-# running on both ends and multicast across the link.
-Host opi6-mdns
     HostName opi6.local
     User astavonin
     IdentityFile ~/.ssh/id_ed25519_opi6
     IdentitiesOnly yes
+
+Host *
+  IdentityAgent ~/.1password/agent.sock

@@ -60,6 +60,10 @@ Options:
     -h, --help     Show this help message
 
 Without --push or --pull, syncs bidirectionally (newer file wins).
+
+Unless --pull is given, also sets up what ssh/config relies on: the 1Password
+agent socket link (macOS) and ~/.ssh/id_rsa_sysdev.pub. An existing
+~/.ssh/config is backed up to config.bak.<timestamp> before being replaced.
 EOF
     exit 0
 }
@@ -98,6 +102,25 @@ mtime() {
     fi
     echo "Cannot read modification time: $1" >&2
     return 1
+}
+
+# Copy ~/.ssh/config aside when the pending sync would change it.
+backup_ssh_config() {
+    local repo_file="$1"
+    local sys_file="$2"
+
+    [[ "$sys_file" == "${HOME_DIR}/.ssh/config" && -f "$sys_file" ]] || return 0
+    # --push also copies identical files; those need no backup.
+    if cmp -s "$repo_file" "$sys_file"; then
+        return 0
+    fi
+
+    local backup
+    backup="${sys_file}.bak.$(date +%Y%m%d%H%M%S)"
+    echo "-> backup  =>  $backup"
+    if ! $DRY_RUN; then
+        cp -p "$sys_file" "$backup"
+    fi
 }
 
 sync_file() {
@@ -154,6 +177,7 @@ sync_file() {
 
     local repo_rel="${repo_file#"$REPO_DIR"/}"
     if [[ "$action" == "to_sys" ]]; then
+        backup_ssh_config "$repo_file" "$sys_file"
         echo "-> $repo_rel  =>  $sys_file"
         if ! $DRY_RUN; then
             mkdir -p "$(dirname "$sys_file")"
@@ -168,6 +192,65 @@ sync_file() {
             cp -p "$sys_file" "$repo_file"
         fi
     fi
+}
+
+# Link the macOS 1Password socket to the path ssh/config uses on both platforms.
+link_1password_agent() {
+    local link="${HOME_DIR}/.1password/agent.sock"
+    local target="${HOME_DIR}/Library/Group Containers/2BUA8C4S2C.com.1password/t/agent.sock"
+
+    if [[ -S "$link" ]]; then
+        log "OK (socket present): $link"
+        return 0
+    fi
+    if [[ -e "$link" && ! -L "$link" ]]; then
+        echo "WARNING: $link is not a symlink or socket; left as is" >&2
+        return 0
+    fi
+    if [[ ! -S "$target" ]]; then
+        echo "WARNING: 1Password agent socket not found; enable the SSH agent in 1Password and re-run" >&2
+        return 0
+    fi
+
+    echo "-> $target  =>  $link"
+    if ! $DRY_RUN; then
+        mkdir -p "$(dirname "$link")"
+        # -n: a stale link to a directory would otherwise be followed into it.
+        ln -sfn "$target" "$link"
+    fi
+}
+
+# Write the sysdev public key from the agent; the repo is public, so it is not versioned.
+write_sysdev_pubkey() {
+    local name="id_rsa_sysdev"
+    local pub="${HOME_DIR}/.ssh/${name}.pub"
+    local sock="${HOME_DIR}/.1password/agent.sock"
+    local keys key
+
+    if [[ -e "$pub" || -L "$pub" ]]; then
+        log "OK (present): $pub"
+        return 0
+    fi
+    # The agent is not queried here: a dry run has not created its link yet.
+    if $DRY_RUN; then
+        echo "-> 1Password agent key $name (if available)  =>  $pub"
+        return 0
+    fi
+
+    if ! keys=$(SSH_AUTH_SOCK="$sock" ssh-add -L 2>/dev/null); then
+        echo "WARNING: no keys from the 1Password agent; $pub not created" >&2
+        return 0
+    fi
+    # Comments may contain spaces, so compare everything after the key blob.
+    key=$(awk -v name="$name" '{ c = $0; sub(/^[^ ]+ [^ ]+ /, "", c) } c == name { print; exit }' <<< "$keys")
+    if [[ -z "$key" ]]; then
+        echo "WARNING: 1Password agent has no key named $name; $pub not created" >&2
+        return 0
+    fi
+
+    echo "-> 1Password agent key $name  =>  $pub"
+    mkdir -p "$(dirname "$pub")"
+    printf '%s\n' "$key" > "$pub"
 }
 
 if $DRY_RUN; then
@@ -190,6 +273,13 @@ for mapping in "${MAPPINGS[@]}"; do
     sync_file "$repo_path" "$sys_path"
     synced=$((synced + 1))
 done
+
+if [[ "$DIRECTION" != "pull" ]]; then
+    if [[ "$(uname -s)" == "Darwin" ]]; then
+        link_1password_agent
+    fi
+    write_sysdev_pubkey
+fi
 
 echo ""
 echo "Checked $synced config mappings."
