@@ -62,7 +62,7 @@ Options:
 Without --push or --pull, syncs bidirectionally (newer file wins).
 
 Unless --pull is given, also sets up what ssh/config relies on: the 1Password
-agent socket link (macOS) and ~/.ssh/id_rsa_sysdev.pub. An existing
+agent socket link (macOS) and the ~/.ssh/*.pub files the SSH configs name. An existing
 ~/.ssh/config is backed up to config.bak.<timestamp> before being replaced.
 EOF
     exit 0
@@ -220,37 +220,42 @@ link_1password_agent() {
     fi
 }
 
-# Write the sysdev public key from the agent; the repo is public, so it is not versioned.
-write_sysdev_pubkey() {
-    local name="id_rsa_sysdev"
-    local pub="${HOME_DIR}/.ssh/${name}.pub"
+# Write the public keys the SSH configs name, from the agent. They are not
+# versioned: the repo is public, and config.work is outside it.
+write_pubkeys() {
     local sock="${HOME_DIR}/.1password/agent.sock"
-    local keys key
+    local configs=("${REPO_DIR}/ssh/config")
+    local names name pub keys="" key
 
-    if [[ -e "$pub" || -L "$pub" ]]; then
-        log "OK (present): $pub"
-        return 0
-    fi
-    # The agent is not queried here: a dry run has not created its link yet.
-    if $DRY_RUN; then
-        echo "-> 1Password agent key $name (if available)  =>  $pub"
-        return 0
-    fi
+    [[ -f "${HOME_DIR}/.ssh/config.work" ]] && configs+=("${HOME_DIR}/.ssh/config.work")
+    names=$(awk '$1 == "IdentityFile" && $2 ~ /\.pub$/ { sub(/.*\//, "", $2); sub(/\.pub$/, "", $2); print $2 }' \
+        "${configs[@]}" | sort -u)
 
-    if ! keys=$(SSH_AUTH_SOCK="$sock" ssh-add -L 2>/dev/null); then
-        echo "WARNING: no keys from the 1Password agent; $pub not created" >&2
-        return 0
-    fi
-    # Comments may contain spaces, so compare everything after the key blob.
-    key=$(awk -v name="$name" '{ c = $0; sub(/^[^ ]+ [^ ]+ /, "", c) } c == name { print; exit }' <<< "$keys")
-    if [[ -z "$key" ]]; then
-        echo "WARNING: 1Password agent has no key named $name; $pub not created" >&2
-        return 0
-    fi
-
-    echo "-> 1Password agent key $name  =>  $pub"
-    mkdir -p "$(dirname "$pub")"
-    printf '%s\n' "$key" > "$pub"
+    for name in $names; do
+        pub="${HOME_DIR}/.ssh/${name}.pub"
+        if [[ -e "$pub" || -L "$pub" ]]; then
+            log "OK (present): $pub"
+            continue
+        fi
+        # The agent is not queried here: a dry run has not created its link yet.
+        if $DRY_RUN; then
+            echo "-> 1Password agent key $name (if available)  =>  $pub"
+            continue
+        fi
+        if [[ -z "$keys" ]] && ! keys=$(SSH_AUTH_SOCK="$sock" ssh-add -L 2>/dev/null); then
+            echo "WARNING: no keys from the 1Password agent; public keys not created" >&2
+            return 0
+        fi
+        # Comments may contain spaces, so compare everything after the key blob.
+        key=$(awk -v name="$name" '{ c = $0; sub(/^[^ ]+ [^ ]+ /, "", c) } c == name { print; exit }' <<< "$keys")
+        if [[ -z "$key" ]]; then
+            echo "WARNING: 1Password agent has no key named $name; $pub not created" >&2
+            continue
+        fi
+        echo "-> 1Password agent key $name  =>  $pub"
+        mkdir -p "$(dirname "$pub")"
+        printf '%s\n' "$key" > "$pub"
+    done
 }
 
 if $DRY_RUN; then
@@ -278,7 +283,7 @@ if [[ "$DIRECTION" != "pull" ]]; then
     if [[ "$(uname -s)" == "Darwin" ]]; then
         link_1password_agent
     fi
-    write_sysdev_pubkey
+    write_pubkeys
 fi
 
 echo ""

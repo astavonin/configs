@@ -13,13 +13,13 @@ Host sysdev
 Host github.com
     HostName github.com
     User git
-    IdentityFile ~/.ssh/id_ed25519_github
+    IdentityFile ~/.ssh/id_ed25519_github.pub
     IdentitiesOnly yes
 
 Host ubuntu
     HostName alex-ubuntu.local
     User astavonin
-    IdentityFile ~/.ssh/id_rsa_ubuntu
+    IdentityFile ~/.ssh/id_rsa_ubuntu.pub
     IdentitiesOnly yes
 
 # SOCKS5 proxy into the VPN-attached ubuntu box (use from the Mac):
@@ -27,7 +27,7 @@ Host ubuntu
 Host ubuntu-proxy
     HostName alex-ubuntu.local
     User astavonin
-    IdentityFile ~/.ssh/id_rsa_ubuntu
+    IdentityFile ~/.ssh/id_rsa_ubuntu.pub
     IdentitiesOnly yes
     DynamicForward 127.0.0.1:1080
     ExitOnForwardFailure yes
@@ -40,20 +40,22 @@ Host ubuntu-proxy
 Host rpi5
     HostName raspberrypi.local
     User astavonin
-    IdentityFile ~/.ssh/id_ed25519_pi
+    IdentityFile ~/.ssh/id_ed25519_pi.pub
     IdentitiesOnly yes
 
 Host mac
     HostName Alexanders-MacBook-Pro.local
     User astavonin
-    IdentityFile ~/.ssh/id_ed25519_mac
+    IdentityFile ~/.ssh/id_ed25519_mac.pub
     IdentitiesOnly yes
 
 Host opi6
     HostName opi6.local
     User astavonin
-    IdentityFile ~/.ssh/id_ed25519_opi6
+    IdentityFile ~/.ssh/id_ed25519_opi6.pub
     IdentitiesOnly yes
 
+# Private keys live in 1Password. Each IdentityFile names a public key, which
+# selects the matching agent key; sync.sh writes those files.
 Host *
   IdentityAgent ~/.1password/agent.sock
