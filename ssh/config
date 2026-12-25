@@ -6,7 +6,6 @@ Include ~/.ssh/config.work
 Host sysdev
     HostName sysdev.me
     User sysdevme
-    IdentityAgent ~/.1password/agent.sock
     IdentitiesOnly yes
     IdentityFile ~/.ssh/id_rsa_sysdev.pub
 
