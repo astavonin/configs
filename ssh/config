@@ -58,3 +58,6 @@ Host opi6
 # selects the matching agent key; sync.sh writes those files.
 Host *
   IdentityAgent ~/.1password/agent.sock
+  # Also keeps macOS ssh off its connect-by-name path, which failed for
+  # .local hosts with "Undefined error: 0".
+  ConnectTimeout 10
