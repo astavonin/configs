@@ -1,3 +1,8 @@
 [user]
 	name = Alex Stavonin
 	email = alex.stavonin@cartrack.com
+
+# Machine-local work settings that do not belong in a public repo. Absent on a
+# machine that does not need them, and git ignores a missing include path.
+[include]
+	path = ~/.gitconfig-cartrack-local
