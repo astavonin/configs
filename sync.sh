@@ -42,6 +42,13 @@ else
     )
 fi
 
+# Untracked files, because the repo is public: system_path -> Google Drive copy.
+DRIVE_DIR="${HOME_DIR}/GoogleDrive"
+declare -a DRIVE_BACKUPS=(
+    "${HOME_DIR}/.ssh/config.work:${DRIVE_DIR}/backup/configs-local/ssh-config.work"
+    "${HOME_DIR}/.gitconfig-cartrack-local:${DRIVE_DIR}/backup/configs-local/gitconfig-cartrack-local"
+)
+
 DRY_RUN=false
 VERBOSE=false
 DIRECTION="" # "", "push", or "pull"
@@ -64,6 +71,10 @@ Without --push or --pull, syncs bidirectionally (newer file wins).
 Unless --pull is given, also sets up what ssh/config relies on: the 1Password
 agent socket link (macOS) and the ~/.ssh/*.pub files the SSH configs name. An existing
 ~/.ssh/config is backed up to config.bak.<timestamp> before being replaced.
+
+Every run, whatever the direction, also copies the untracked ~/.ssh/config.work
+and ~/.gitconfig-cartrack-local to ~/GoogleDrive/backup/configs-local when they
+have changed. Nothing is copied back, and without ~/GoogleDrive it is skipped.
 EOF
     exit 0
 }
@@ -258,6 +269,34 @@ write_pubkeys() {
     done
 }
 
+# Copy the untracked local-only files to Google Drive, never the reverse.
+backup_to_drive() {
+    local entry src dest
+
+    if [[ ! -d "$DRIVE_DIR" ]]; then
+        log "SKIP (no Google Drive): $DRIVE_DIR"
+        return 0
+    fi
+    for entry in "${DRIVE_BACKUPS[@]}"; do
+        src="${entry%%:*}"
+        dest="${entry#*:}"
+        if [[ ! -f "$src" ]]; then
+            log "SKIP (not on system): $src"
+            continue
+        fi
+        if cmp -s "$src" "$dest"; then
+            log "OK (backed up): $src"
+            continue
+        fi
+        echo "-> $src  =>  $dest"
+        if ! $DRY_RUN; then
+            mkdir -p "$(dirname "$dest")"
+            # -p preserves mode 600; a bare cp would create the copy per umask.
+            cp -p "$src" "$dest"
+        fi
+    done
+}
+
 if $DRY_RUN; then
     echo "=== DRY RUN ==="
 fi
@@ -285,6 +324,8 @@ if [[ "$DIRECTION" != "pull" ]]; then
     fi
     write_pubkeys
 fi
+
+backup_to_drive
 
 echo ""
 echo "Checked $synced config mappings."
